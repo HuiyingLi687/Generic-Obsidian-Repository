@@ -2,7 +2,7 @@
 
 > 版本：v1.0｜更新日期：2026-11-24
 > 文档模板：接口设计文档模板一（全新模块）
-> 影响服务：practice-service（列表读取 + 练习侧写入）、exam-service（考试侧收藏 + 判分后写入）
+> 影响服务：practice-service（列表读取 + 练习侧写入 + 考试侧收藏）、exam-service（判分后写入）
 > 关联文档：《HSK考试、练习错题本和收藏夹业务》《HSK练习合并后接口设计文档》（v2.5）
 > 开发：—｜测试：—｜前端：—
 
@@ -40,7 +40,7 @@
 
 5. 分页：`page` 默认 1，`pageSize` 默认 20，最大 100，越界返回 `8101`；ID 非数字、批量条数越界同样走 `8101`
 
-6. 路径前缀：`/api/practice` 由网关提供（StripPrefix=2），practice-service 内路径写 `/hsk/...`；exam-service 前缀为 `/api/exam`，内路径写 `/answer/...`
+6. 路径前缀：`/api/practice` 由网关提供（StripPrefix=2），practice-service 内路径写 `/hsk/...`；exam-service 前缀为 `/api/exam`，内路径写 `/answer/...`。例外：`POST /answer/hsk/favorite` 由 practice-service 实现，网关把该路径转发到 practice-service（前端路径保持不变），其余 `/answer/...` 仍归 exam-service
 
 7. 兼容性：新增响应字段允许为 `null`，老版本客户端无需升级；老客户端不传筛选参数时按「全部」处理
 
@@ -207,7 +207,7 @@ ALTER TABLE question_favorite
 | 6   | PUT    | `/hsk/favorites/{questionId}`                                                                    | 答题中收藏（练习侧）      | practice-service | 新增   |
 | 7   | DELETE | `/hsk/favorites/{questionId}`                                                                    | 取消收藏（练习侧）       | practice-service | 新增   |
 | 8   | POST   | `/hsk/favorites/batch-cancel`                                                                    | 批量取消收藏          | practice-service | 新增   |
-| 9   | POST   | `/answer/hsk/favorite`                                                                           | 答题中收藏 / 取消（考试侧） | exam-service     | 新增   |
+| 9   | POST   | `/answer/hsk/favorite`                                                                           | 答题中收藏 / 取消（考试复用） | practice-service | 新增   |
 | 10  | GET    | `/hsk/objective/records/{recordId}/answer-card`、`/hsk/subjective/records/{recordId}/answer-card` | 练习答题卡回收藏态       | practice-service | 改造   |
 | 11  | GET    | `/answer/card/detail/{paperId}`                                                                  | 考试答题卡回收藏态       | exam-service     | 改造   |
 
@@ -751,9 +751,9 @@ X-Client-Type: APP
 
 **本接口抛出错误码**：401 / 8101
 
-### 5.9 POST `/answer/hsk/favorite`（exam-service）
+### 5.9 POST `/answer/hsk/favorite`（practice-service）
 
-**用途**：考试答题过程中收藏 / 取消收藏（暂存，交卷后入册）。与 CSCA 的 `/answer/csca/favorite` 同构
+**用途**：考试答题过程中收藏 / 取消收藏（暂存，交卷后入册），由 practice-service 统一提供，exam-service 不直写 `question_favorite`。与 CSCA 的 `/answer/csca/favorite` 同构
 **鉴权**：需要登录，且 `X-Client-Type` 必须为 `APP`（否则 `401`）
 
 **入参说明**
@@ -808,8 +808,9 @@ X-Client-Type: APP
 > 1. 不校验 `exam_record.status`：交卷后在诊断报告里也要能收藏，已交卷时 `in_book` 直接置 1
 > 2. `section` 不能取 `exam_paper.subject_type_mapping`——那是 CSCA 专用列，HSK 全为 `NULL`；一场 HSK 考试跨听力 / 阅读 / 写作，必须按题取板块
 > 3. 与「标记」（`POST /answer/paper/tag`，写 `exam_answer.is_tag`）完全独立，互不影响
+> 4. 接口归属 practice-service：`question_favorite` 的写入统一收口在练习服务的收藏模块；exam-service 只负责答题流程，不再直写该表
 
-**本接口抛出错误码**：400 / 401 / 8005 / 8006 / 8107
+**本接口抛出错误码**：400 / 401 / 8005 / 8006 / 8107（沿用 exam 侧业务码，语义不变）
 
 ### 5.10 练习答题卡：回收藏态（改造）
 
@@ -933,7 +934,7 @@ X-Client-Type: APP
 | 8112 | practice-service | 练习记录不存在 |
 | 8133 | practice-service | `module` 不在五模块白名单 |
 
-> 本期不新增错误码，全部复用现有 `HskPracticeErrorCode` / exam 侧业务码；`8101` 作为参数类兜底，调用处传 detail 区分具体原因。
+> 本期不新增错误码，全部复用现有 `HskPracticeErrorCode` / exam 侧业务码；`8101` 作为参数类兜底，调用处传 detail 区分具体原因。`POST /answer/hsk/favorite` 迁到 practice-service 实现后，仍沿用 `400 / 8005 / 8006 / 8107`，返回语义不变。
 
 ## 7.边界特殊场景说明
 
@@ -1002,7 +1003,7 @@ ALTER TABLE question_favorite
    - 实体 / Mapper：`QuestionFavorite` 加 `inBook` 字段；新增 HSK 侧的错题 / 收藏 Mapper（批量 UPSERT、分页查询、软删、批量软删）
    - 写入器：练习客观两个 Finalizer、主观 `SubjectivePracticeServiceImpl`、考试 `ExamRecordServiceImpl` / `AsyncGradingServiceImpl` 各接一次，写入器独立成 Bean
    - DTO：`AnswerCardQuestion`、`AnswerCardDetailDTO.QuestionStatus` 各加 `favorite`
-   - 控制器：practice-service 新增 `/hsk/wrong-book`（含 `POST /hsk/wrong-book/{questionId}/answer` 复习作答）、`/hsk/favorites` 两组端点；exam-service 在 `ExamAnswerController` 加 `/hsk/favorite`
+   - 控制器：practice-service 新增 `/hsk/wrong-book`（含 `POST /hsk/wrong-book/{questionId}/answer` 复习作答）、`/hsk/favorites`、`/answer/hsk/favorite`（考试答题页收藏，统一写 `question_favorite`）等端点；exam-service 不再新增收藏写入接口
    - 判分：复习作答复用客观题判分逻辑（实时 `question.answer`），只同步 `question_wrong`，不写作答表
    - CSCA 现有接口不改（同表共用，新增列有默认值）
 
