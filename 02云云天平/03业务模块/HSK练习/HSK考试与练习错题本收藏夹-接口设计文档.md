@@ -888,13 +888,13 @@ X-Client-Type: APP
 
 **触发点**
 
-| 场景 | 位置 | 写入内容 |
-|---|---|---|
-| 练习听力交卷 | `ListeningSubmissionFinalizer.finalize`（判分循环之后） | 错题 `source='prac'` + 收藏入册 |
-| 练习阅读交卷 | `ReadingSubmissionFinalizer.finalize` | 同上 |
-| 练习主观交卷（写作 / 翻译 / 口语） | `SubjectivePracticeServiceImpl.submit` | 只做收藏入册；**不写错题本** |
-| 考试交卷（HSK） | `ExamRecordServiceImpl.submitExam`（记录状态置提交之后） | 只做收藏入册（不等判分，交卷即可见） |
-| 考试判分完成 | `AsyncGradingServiceImpl` | 只做错题 `source='exam'` |
+| 场景                   | 位置                                              | 写入内容                      |
+| -------------------- | ----------------------------------------------- | ------------------------- |
+| 练习听力交卷               | `ListeningSubmissionFinalizer.finalize`（判分循环之后） | 错题 `source='prac'` + 收藏入册 |
+| 练习阅读交卷               | `ReadingSubmissionFinalizer.finalize`           | 同上                        |
+| 练习主观交卷（写作 / 翻译 / 口语） | `SubjectivePracticeServiceImpl.submit`          | 只做收藏入册；**不写错题本**          |
+| 考试交卷（HSK）            | `ExamRecordServiceImpl.submitExam`（记录状态置提交之后）   | 只做收藏入册（不等判分，交卷即可见）        |
+| 考试判分完成               | `AsyncGradingServiceImpl`                       | 只做错题 `source='exam'`      |
 
 **A. 收藏入册（交卷时同步执行，与判分无关）**
 
