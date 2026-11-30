@@ -48,7 +48,7 @@
 
 HSK 考试与练习目前都只产出当轮结果（报告 / 成绩单），用户错过的题和想回看的题，答完一卷就散了。本次为考试与练习建立同一套「错题本」与「收藏夹」：
 
-- 错题本：交卷判分后，把判错的客观题自动收录进来，供用户集中复习；用户可手动移出
+- 错题本：交卷判分后，把判错的客观题、以及主观题中 AI 判分低于满分 60% 的题自动收录进来，供用户集中复习；用户可手动移出
 - 收藏夹：答题过程中点收藏，答题卡立刻显示已收藏；整轮答完后，被收藏的题进入收藏夹，供长期回看
 
 两条链路的**存储与读取完全共用**（同一库、同一组表），差异只在「哪一侧写入」：
@@ -64,9 +64,9 @@ HSK 考试与练习目前都只产出当轮结果（报告 / 成绩单），用�
 
 ### 2.1 错题本规则
 
-1. 收录时机：**交卷判分完成后**才写，答题过程中不写。练习侧在交卷终结器内写，考试侧在异步判分完成后写
-2. 收录条件：`is_correct = 2`（已作答且判错）。**未作答不收**（未答不等于答错）
-3. 主观题（写作 / 翻译 / 口语）没有「对错」，**不进错题本**；口语还涉及录音与 AI 评分，一律不收录
+1. 收录时机：**判分完成后**才写，答题过程中不写。练习客观题在交卷终结器内写，练习主观题在 AI 异步评分完成后写；考试侧在异步判分完成后写
+2. 客观题收录条件：`is_correct = 2`（已作答且判错）。**未作答不收**（未答不等于答错）
+3. 主观题收录条件：`has_standard_answer = 0`（写作 / 翻译 / 口语），AI 评分成功且已作答，**得分低于满分 60%** 才收录；`≥ 60%`、未作答、评分失败均不收
 4. 只进不出：判对不移出、未评分不动；移出只有用户手动操作
 5. 唯一性：一个用户一道题恒一行，唯一键 `uk_user_question(user_id, question_id)`，不含 `deleted` → 软删后可原地复活
 6. 重复判错：只刷新 `user_answer` 与 `updated_time`，**不覆盖** `source` / `record_id` / `section`（先练习错、后考试错时，来源标签停在首次收录那一轮）
@@ -892,9 +892,9 @@ X-Client-Type: APP
 | -------------------- | ----------------------------------------------- | ------------------------- |
 | 练习听力交卷               | `ListeningSubmissionFinalizer.finalize`（判分循环之后） | 错题 `source='prac'` + 收藏入册 |
 | 练习阅读交卷               | `ReadingSubmissionFinalizer.finalize`           | 同上                        |
-| 练习主观交卷（写作 / 翻译 / 口语） | `SubjectivePracticeServiceImpl.submit`          | 只做收藏入册；**不写错题本**          |
+| 练习主观交卷（写作 / 翻译 / 口语） | `SubjectivePracticeServiceImpl.submit`          | 只做收藏入册；错题待 AI 评分完成后由异步评分服务写入 |
 | 考试交卷（HSK）            | `ExamRecordServiceImpl.submitExam`（记录状态置提交之后）   | 只做收藏入册（不等判分，交卷即可见）        |
-| 考试判分完成               | `AsyncGradingServiceImpl`                       | 只做错题 `source='exam'`      |
+| 考试判分完成               | `AsyncGradingServiceImpl`                       | 客观错题 + 主观题 <60% 的错题 `source='exam'` |
 
 **A. 收藏入册（交卷时同步执行，与判分无关）**
 
@@ -905,18 +905,21 @@ X-Client-Type: APP
 
 **B. 错题收录（判分完成后执行）**
 
-1. 前置：判分结果已落库（`is_correct` 已写 1 / 2）
-2. 收集本轮 `is_correct = 2` 的客观题：`questionId` + `answer` 原文（不归一化）
-3. 拼快照：`level_code` / `section` / `language_version`（口径见 §2.3）
-4. 独立事务内单条多值 UPSERT `question_wrong`：
+1. 前置：判分结果已落库（客观题 `is_correct` 已写 1 / 2；主观题 `grading_state = 1` 且 `points` / `max_score` 已写）
+2. 收集本轮错题：
+   - 客观题：`is_correct = 2`（已作答且判错）；未作答不收
+   - 主观题：`has_standard_answer = 0`、AI 评分成功、已作答，且 `points < max_score × 0.6`；`≥ 60%`、未评分、评分失败均不收
+3. 每项带 `questionId` + `answer` 原文（不归一化）；主观题优先取正文 / 转写，音频题退回录音地址
+4. 拼快照：`level_code` / `section` / `language_version`（口径见 §2.3）
+5. 独立事务内单条多值 UPSERT `question_wrong`：
    - INSERT：`id`（雪花）、`user_id`、`question_id`、`level_code`、`section`、`language_version`、`user_answer`、`source`、`record_id`、`deleted=0`、`created_time`、`updated_time`
    - ON DUPLICATE：只更新 `user_answer`、`deleted = 0`、`updated_time`；**不覆盖** `source` / `record_id` / `section` / `level_code`
-5. 异常 → error 日志，吞掉
+6. 异常 → error 日志，吞掉
 
 > 约束重点
 >
 > 1. 写入器必须是独立 Bean：`REQUIRES_NEW` 靠 Spring 代理生效，写在同类私有方法上加注解不会开新事务
-> 2. 错题本空列表（全对或全未答）直接跳过，不发 SQL
+> 2. 错题本空列表（全对、主观题均 ≥60% 或全未答）直接跳过，不发 SQL
 > 3. 收藏入册只扫本轮题集，不要 `WHERE user_id = ?` 全量置 1（会提前放出其他未交卷轮次的暂存收藏）
 
 ## 6.错误码定义
@@ -946,7 +949,7 @@ X-Client-Type: APP
 6. 并发收藏同一题：唯一键保证一行，`ON DUPLICATE KEY UPDATE` 幂等；两次请求最终态一致，`favoriteCount` 可能瞬时偏差，前端以最后一次回执为准
 7. 并发交卷 / 重复交卷：交卷幂等键命中直接返回，错题与入册写入**只执行一次**；重试交卷不会重复刷新 `user_answer`
 8. 题目被下架（`enabled_prac = 0`）：错题本 / 收藏夹照常展示（历史条目不能凭空消失），题面从 `question` 表实时取，取不到时该条降级为「题目已下架」占位，不整页报错
-9. 主观题收藏：可收藏、可在收藏夹查看，但无 `standardAnswerLabels`、不进错题本
+9. 主观题收藏：可收藏、可在收藏夹查看，无 `standardAnswerLabels`；主观题仅在 AI 判分后得分低于满分 60% 时进错题本
 10. 空数据：`total = 0` + 空数组，不报 404；前端按空态渲染
 
 ## 8.验收测试用例
@@ -957,7 +960,7 @@ X-Client-Type: APP
 | 2 | 同一题第二次判错 | 不新增行，只刷新 `user_answer` 与 `wrong_time` |
 | 3 | 同一题先练习错、后考试错 | 仍一行，`source` 保持 `prac`，`user_answer` 为考试那次 |
 | 4 | 考试交卷（异步判分完成） | 错题本新增判错客观题，`source='exam'`，`record_id` 为 `exam_record.id` |
-| 5 | 练习主观题（写作）交卷 | 错题本无新增；收藏正常入册 |
+| 5 | 练习主观题（写作）AI 得分 < 60% | 错题本新增该题（`source='prac'`，带 `section` / `level_code`）；收藏正常入册 |
 | 6 | 答题中收藏 3 题后查收藏夹 | 收藏夹为空（`in_book = 0`），答题卡显示 3 题已收藏 |
 | 7 | 交卷后再查收藏夹 | 3 题出现，`favoriteTime` 为交卷时间 |
 | 8 | 已入册的题在下一轮答题中再收藏 | 收藏夹仍有该题，`in_book` 不回退 |
@@ -978,6 +981,9 @@ X-Client-Type: APP
 | 23 | 复习作答 `answer` 缺失 / 空白 | `8101` |
 | 24 | 复习作答主观题（写作） | `8101`（仅支持客观题），错题本无写入 |
 | 25 | 复习作答后查错题本 | `wrongBookCount` 与列表不带筛选时的 `total` 一致 |
+| 26 | 练习主观题（写作）AI 得分 ≥ 60% | 错题本无新增；收藏正常入册 |
+| 27 | 考试主观题（写作 / 翻译 / 口语）AI 得分 < 60% | 错题本新增该题，`source='exam'`，`section` 为题目所属 `SEC_*` |
+| 28 | 考试主观题 AI 得分 ≥ 60% / 评分失败 / 未作答 | 错题本无新增 |
 
 ## 9.上线注意事项
 
@@ -1001,17 +1007,18 @@ ALTER TABLE question_favorite
 7. 监控：错题 / 入册写入失败只记日志，需配 error 日志告警（否则 PROD 未建表期间无人发现）
 8. 代码改动范围（供排期）：
    - 实体 / Mapper：`QuestionFavorite` 加 `inBook` 字段；新增 HSK 侧的错题 / 收藏 Mapper（批量 UPSERT、分页查询、软删、批量软删）
-   - 写入器：练习客观两个 Finalizer、主观 `SubjectivePracticeServiceImpl`、考试 `ExamRecordServiceImpl` / `AsyncGradingServiceImpl` 各接一次，写入器独立成 Bean
+   - 写入器：练习客观两个 Finalizer、练习主观 `SubjectiveAsyncGradingServiceImpl`（AI 判分后 <60%）、考试 `ExamRecordServiceImpl` / `AsyncGradingServiceImpl`（客观错题 + 主观 <60%）各接一次，写入器独立成 Bean
    - DTO：`AnswerCardQuestion`、`AnswerCardDetailDTO.QuestionStatus` 各加 `favorite`
    - 控制器：practice-service 新增 `/hsk/wrong-book`（含 `POST /hsk/wrong-book/{questionId}/answer` 复习作答）、`/hsk/favorites`、`/answer/hsk/favorite`（考试答题页收藏，统一写 `question_favorite`）等端点；exam-service 不再新增收藏写入接口
    - 判分：复习作答复用客观题判分逻辑（实时 `question.answer`），只同步 `question_wrong`，不写作答表
+   - 主观题错题：`has_standard_answer = 0`，AI 评分成功后按 `points < max_score × 0.6` 收录；`≥ 60%` / 未作答 / 评分失败不收；练习与考试同口径
    - CSCA 现有接口不改（同表共用，新增列有默认值）
 
 ## 10.待确认事项
 
 | # | 事项 | 暂定方案 | 需要确认人 |
 |---|---|---|---|
-| 1 | 主观题（写作 / 翻译 / 口语）是否也进错题本 | 暂不进（无「对错」，只有分数） | 产品 |
+| 1 | 主观题（写作 / 翻译 / 口语）是否也进错题本 | 本期做：`has_standard_answer = 0` 且 AI 判分后得分 < 满分 60% 才收录；`≥ 60%` / 未作答 / 评分失败不收 | 产品 |
 | 2 | HSKK 口语的 `level_code` 具体写法 | 暂按表注释 `HSKK PRIMARY` / `HSKK INTERMEDIATE` / `HSKK ADVANCED` | 产品 / 前端 |
 | 3 | 中途退出未交卷的暂存收藏，是否在「放弃练习」时也转正 | 暂不转正（只认交卷） | 产品 |
 | 4 | 收藏数量上限 | 暂定 2000 条，超出暂用 `8101` 带 detail 提示 | 产品 |
