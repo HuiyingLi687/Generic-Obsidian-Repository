@@ -202,15 +202,16 @@ ALTER TABLE question_favorite
 | 1   | GET    | `/hsk/wrong-book`                                                                                | 错题本分页列表         | practice-service | 新增   |
 | 2   | DELETE | `/hsk/wrong-book/{questionId}`                                                                   | 单题移出错题本         | practice-service | 新增   |
 | 3   | POST   | `/hsk/wrong-book/batch-remove`                                                                   | 批量移出错题本         | practice-service | 新增   |
-| 4   | GET    | `/hsk/favorites`                                                                                 | 收藏夹分页列表         | practice-service | 新增   |
-| 5   | PUT    | `/hsk/favorites/{questionId}`                                                                    | 答题中收藏（练习侧）      | practice-service | 新增   |
-| 6   | DELETE | `/hsk/favorites/{questionId}`                                                                    | 取消收藏（练习侧）       | practice-service | 新增   |
-| 7   | POST   | `/hsk/favorites/batch-cancel`                                                                    | 批量取消收藏          | practice-service | 新增   |
-| 8   | POST   | `/answer/hsk/favorite`                                                                           | 答题中收藏 / 取消（考试侧） | exam-service     | 新增   |
-| 9   | GET    | `/hsk/objective/records/{recordId}/answer-card`、`/hsk/subjective/records/{recordId}/answer-card` | 练习答题卡回收藏态       | practice-service | 改造   |
-| 10  | GET    | `/answer/card/detail/{paperId}`                                                                  | 考试答题卡回收藏态       | exam-service     | 改造   |
+| 4   | POST   | `/hsk/wrong-book/{questionId}/answer`                                                            | 错题复习作答（判分 + 同步错题本） | practice-service | 新增   |
+| 5   | GET    | `/hsk/favorites`                                                                                 | 收藏夹分页列表         | practice-service | 新增   |
+| 6   | PUT    | `/hsk/favorites/{questionId}`                                                                    | 答题中收藏（练习侧）      | practice-service | 新增   |
+| 7   | DELETE | `/hsk/favorites/{questionId}`                                                                    | 取消收藏（练习侧）       | practice-service | 新增   |
+| 8   | POST   | `/hsk/favorites/batch-cancel`                                                                    | 批量取消收藏          | practice-service | 新增   |
+| 9   | POST   | `/answer/hsk/favorite`                                                                           | 答题中收藏 / 取消（考试侧） | exam-service     | 新增   |
+| 10  | GET    | `/hsk/objective/records/{recordId}/answer-card`、`/hsk/subjective/records/{recordId}/answer-card` | 练习答题卡回收藏态       | practice-service | 改造   |
+| 11  | GET    | `/answer/card/detail/{paperId}`                                                                  | 考试答题卡回收藏态       | exam-service     | 改造   |
 
-> 交卷时的写入（错题收录 + 收藏入册）不在本清单内：它是交卷链路的内部步骤，无独立端点，详见 §2.4 与 §5.11。
+> 交卷时的写入（错题收录 + 收藏入册）不在本清单内：它是交卷链路的内部步骤，无独立端点，详见 §2.4 与 §5.12。
 
 ## 5.接口详细定义
 
@@ -351,10 +352,10 @@ X-Client-Type: APP
 
 **返回字段说明**
 
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| questionId | String | 被操作的题目 ID |
-| removed | Boolean | 操作后是否已移出（`true`） |
+| 字段             | 类型      | 说明                      |
+| -------------- | ------- | ----------------------- |
+| questionId     | String  | 被操作的题目 ID               |
+| removed        | Boolean | 操作后是否已移出（`true`）        |
 | wrongBookCount | Integer | 操作后该用户错题本总数（不带筛选），供角标刷新 |
 
 **服务端内部执行顺序（重要，后端&测试阅读）**
@@ -420,7 +421,88 @@ X-Client-Type: APP
 
 **本接口抛出错误码**：401 / 8101
 
-### 5.4 GET `/hsk/favorites`
+### 5.4 POST `/hsk/wrong-book/{questionId}/answer`
+
+**用途**：错题复习作答——只判分并同步错题本，**不落** `practice_answer` / `exam_answer`，不计分、不进练习统计、不进报告。口径镜像 CSCA 的 `POST /csca/wrong-book/{questionId}/answer`。
+**鉴权**：需要登录
+
+**入参说明**
+
+| 参数名 | 位置 | 类型 | 必填 | 约束&说明 |
+|---|---|---|---|---|
+| questionId | path | String | 是 | 题目 ID（19 位字符串），非数字 → `8101` |
+| answer | body | String | 是 | 用户答案原文；与题库同格式，多选逗号分隔且升序（如 `"A,D"`）；缺失 / 空白 → `8101` |
+
+**请求示例**
+
+```http
+POST /practice/hsk/wrong-book/1234567890123456789/answer
+Authorization: Bearer eyJhbGciOi...
+X-Client-Type: APP
+Content-Type: application/json
+```
+
+```json
+{ "answer": "B" }
+```
+
+**返回成功示例**
+
+```json
+{
+  "code": 200,
+  "message": "操作成功",
+  "data": {
+    "questionId": "1234567890123456789",
+    "userAnswer": "B",
+    "isCorrect": 2,
+    "standardAnswer": "A",
+    "standardAnswerLabels": ["A"],
+    "analysis": "解析原文",
+    "inWrongBook": true,
+    "wrongBookCount": 36
+  }
+}
+```
+
+**返回字段说明**
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| questionId | String | 题目 ID |
+| userAnswer | String | 用户答案原文（不做归一化） |
+| isCorrect | Integer | 判分状态：`0` 未评分 / `1` 正确 / `2` 错误；前端一律以本字段为准 |
+| standardAnswer | String | 标准答案原文（实时 `question.answer`，原值直传）；`无` / `NULL` → `null` |
+| standardAnswerLabels | Array | 标准答案按 `, ， ; ； / 、 空白` 切分后的标签数组；无标准答案时为空数组 |
+| analysis | String | 解析原文；无解析时为 `null` |
+| inWrongBook | Boolean | 本次作答后该题是否仍在错题本：答错 → `true`（收录 / 复活）；答对 / 未评分 → 维持原状（回查当前态） |
+| wrongBookCount | Integer | 该用户当前错题本在册总数（`deleted = 0`，不带筛选），供角标刷新 |
+
+**服务端内部执行顺序（重要，后端&测试阅读）**
+
+1. 解析 token 取 userId，非 APP 或取不到 → `401`
+2. 手工解析 `questionId`，非数字 → `8101`
+3. 校验请求体：`answer` 必填，去首尾空白后为空 → `8101`
+4. 按 `questionId` 查 `question`（含所属卷），不存在或不属于 HSK 卷 → `8107`
+5. 只允许客观题（`SINGLE` / `MULTI`）：主观题（写作 / 翻译 / 口语）→ `8101`（detail 说明「仅支持客观题」）
+6. 用**实时** `question.answer` 判分（归一化 + 标签集合相等，多选全对才算对）；无标准答案 → `isCorrect = 0`
+7. 判错 → 幂等 upsert `question_wrong`：`deleted = 0`，刷新 `user_answer` 与 `updated_time`；`record_id` 传 `null`（复习作答无轮次上下文）；`section` / `level_code` / `language_version` 新建行时从题目所属卷取快照，已有行不覆盖
+8. 判对 / 未评分 → **不写错题本**（错题本「只进不出」，判对不移出）
+9. 回查该题当前在册状态组装 `inWrongBook`；查 `deleted = 0` 总数组装 `wrongBookCount`
+10. 全程 `@Transactional`，失败整体回滚
+
+> 约束重点
+>
+> 1. 不校验「该题是否已在错题本」：答错可以把新题收进来，答对是无操作
+> 2. 判分基准取实时 `question.answer`，不读快照——复习作答没有「作答当时」的轮次上下文
+> 3. 判对不自动移出，移出只有 `DELETE /hsk/wrong-book/{questionId}` 一条路径
+> 4. 不写 `practice_answer` / `exam_answer`，不计分、不进报告、不影响任何练习 / 考试统计
+> 5. 只按 `user_id + question_id` 写，`WHERE user_id` 防止覆盖他人数据；重复作答幂等
+> 6. `wrongBookCount` 是用户全量角标，不带当前列表筛选条件
+
+**本接口抛出错误码**：401 / 8101 / 8107
+
+### 5.5 GET `/hsk/favorites`
 
 **用途**：收藏夹分页列表（练习与考试合并，只含已入册的收藏）
 **鉴权**：需要登录
@@ -517,7 +599,7 @@ X-Client-Type: APP
 
 **本接口抛出错误码**：401 / 8101
 
-### 5.5 PUT `/hsk/favorites/{questionId}`
+### 5.6 PUT `/hsk/favorites/{questionId}`
 
 **用途**：练习答题过程中收藏（暂存，`in_book = 0`）；也用于已交卷报告的「再收藏」
 **鉴权**：需要登录
@@ -579,7 +661,7 @@ X-Client-Type: APP
 
 **本接口抛出错误码**：401 / 8101 / 8133 / 8112 / 8107
 
-### 5.6 DELETE `/hsk/favorites/{questionId}`
+### 5.7 DELETE `/hsk/favorites/{questionId}`
 
 **用途**：取消收藏（练习侧），立即从收藏夹消失
 **鉴权**：需要登录
@@ -626,7 +708,7 @@ X-Client-Type: APP
 
 **本接口抛出错误码**：401 / 8101
 
-### 5.7 POST `/hsk/favorites/batch-cancel`
+### 5.8 POST `/hsk/favorites/batch-cancel`
 
 **用途**：批量取消收藏（收藏夹多选删除）
 **鉴权**：需要登录
@@ -669,7 +751,7 @@ X-Client-Type: APP
 
 **本接口抛出错误码**：401 / 8101
 
-### 5.8 POST `/answer/hsk/favorite`（exam-service）
+### 5.9 POST `/answer/hsk/favorite`（exam-service）
 
 **用途**：考试答题过程中收藏 / 取消收藏（暂存，交卷后入册）。与 CSCA 的 `/answer/csca/favorite` 同构
 **鉴权**：需要登录，且 `X-Client-Type` 必须为 `APP`（否则 `401`）
@@ -729,7 +811,7 @@ X-Client-Type: APP
 
 **本接口抛出错误码**：400 / 401 / 8005 / 8006 / 8107
 
-### 5.9 练习答题卡：回收藏态（改造）
+### 5.10 练习答题卡：回收藏态（改造）
 
 **用途**：答题卡上显示每题是否已收藏（当前 `AnswerCardResponse` 只回答没答）
 **鉴权**：需要登录
@@ -764,7 +846,7 @@ X-Client-Type: APP
 
 **本接口抛出错误码**：401 / 8133（沿用现有）
 
-### 5.10 考试答题卡：回收藏态（改造）
+### 5.11 考试答题卡：回收藏态（改造）
 
 **用途**：考试答题卡显示每题是否已收藏
 **鉴权**：需要登录
@@ -801,7 +883,7 @@ X-Client-Type: APP
 
 **本接口抛出错误码**：401（沿用现有）
 
-### 5.11 交卷内部写入（无独立端点）
+### 5.12 交卷内部写入（无独立端点）
 
 **触发点**
 
@@ -846,8 +928,8 @@ X-Client-Type: APP
 | 8005 | exam-service | 考试侧收藏入参缺失（`questionId` / `examRecordId` / `favorite`） |
 | 8006 | exam-service | 题目不属于本场考试 |
 | 8107 | exam-service | **考试记录**不存在或不属于当前用户 |
-| 8101 | practice-service | 参数非法：分页越界、ID 非数字、`source` / `order` 取值非法、批量条数越界、收藏数超上限（detail 写明原因） |
-| 8107 | practice-service | **题目**不存在或不属于本次练习（注意与 exam 侧 8107 同码不同义，按服务区分） |
+| 8101 | practice-service | 参数非法：分页越界、ID 非数字、`source` / `order` 取值非法、批量条数越界、收藏数超上限、复习作答 `answer` 缺失或题目非客观题（detail 写明原因） |
+| 8107 | practice-service | **题目**不存在、不属于本次练习，或复习作答时不属于 HSK 卷（注意与 exam 侧 8107 同码不同义，按服务区分） |
 | 8112 | practice-service | 练习记录不存在 |
 | 8133 | practice-service | `module` 不在五模块白名单 |
 
@@ -890,6 +972,11 @@ X-Client-Type: APP
 | 18 | 考试答题卡 | 每题带 `favorite`，与 `isTag` 互不影响 |
 | 19 | 按 `levelCode=HSK7-9` 筛选 | 只回 7 级条目（`exam_paper.level = '7'` 写入时映射为 `HSK7-9`） |
 | 20 | 错题本 / 收藏夹各 1000 条 | 分页稳定，`pageSize = 100` 时 P95 不劣化（批量装配题面，无 N+1） |
+| 21 | 错题复习作答答错 | `isCorrect = 2`、`inWrongBook = true`；错题本仍一行，`user_answer` / `wrongTime` 刷新 |
+| 22 | 错题复习作答答对 | `isCorrect = 1`、`inWrongBook` 维持原状（不移出）；不写 `practice_answer` |
+| 23 | 复习作答 `answer` 缺失 / 空白 | `8101` |
+| 24 | 复习作答主观题（写作） | `8101`（仅支持客观题），错题本无写入 |
+| 25 | 复习作答后查错题本 | `wrongBookCount` 与列表不带筛选时的 `total` 一致 |
 
 ## 9.上线注意事项
 
@@ -915,7 +1002,8 @@ ALTER TABLE question_favorite
    - 实体 / Mapper：`QuestionFavorite` 加 `inBook` 字段；新增 HSK 侧的错题 / 收藏 Mapper（批量 UPSERT、分页查询、软删、批量软删）
    - 写入器：练习客观两个 Finalizer、主观 `SubjectivePracticeServiceImpl`、考试 `ExamRecordServiceImpl` / `AsyncGradingServiceImpl` 各接一次，写入器独立成 Bean
    - DTO：`AnswerCardQuestion`、`AnswerCardDetailDTO.QuestionStatus` 各加 `favorite`
-   - 控制器：practice-service 新增 `/hsk/wrong-book`、`/hsk/favorites` 两组端点；exam-service 在 `ExamAnswerController` 加 `/hsk/favorite`
+   - 控制器：practice-service 新增 `/hsk/wrong-book`（含 `POST /hsk/wrong-book/{questionId}/answer` 复习作答）、`/hsk/favorites` 两组端点；exam-service 在 `ExamAnswerController` 加 `/hsk/favorite`
+   - 判分：复习作答复用客观题判分逻辑（实时 `question.answer`），只同步 `question_wrong`，不写作答表
    - CSCA 现有接口不改（同表共用，新增列有默认值）
 
 ## 10.待确认事项
@@ -926,6 +1014,6 @@ ALTER TABLE question_favorite
 | 2 | HSKK 口语的 `level_code` 具体写法 | 暂按表注释 `HSKK PRIMARY` / `HSKK INTERMEDIATE` / `HSKK ADVANCED` | 产品 / 前端 |
 | 3 | 中途退出未交卷的暂存收藏，是否在「放弃练习」时也转正 | 暂不转正（只认交卷） | 产品 |
 | 4 | 收藏数量上限 | 暂定 2000 条，超出暂用 `8101` 带 detail 提示 | 产品 |
-| 5 | 是否需要「错题重做」接口（CSCA 有 `POST /csca/wrong-book/{questionId}/answer`） | 本期不做，先只做查看 / 移出 | 产品 |
+| 5 | 是否需要「错题重做」接口（CSCA 有 `POST /csca/wrong-book/{questionId}/answer`） | 本期做，镜像为 `POST /hsk/wrong-book/{questionId}/answer`（详见 §5.4），仅客观题、只判分与同步错题本 | 产品 |
 | 6 | 错题本 / 收藏夹是否需要跨版本（HSK2.0 / HSK3.0）分开筛选 | 暂不区分，`level_code` 已能区分等级；版本不落库 | 产品 |
 | 7 | 考试侧错题收录是否包含「考试中未作答」 | 与练习一致：不计入 | 产品 |
