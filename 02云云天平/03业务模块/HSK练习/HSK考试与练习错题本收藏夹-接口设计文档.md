@@ -92,7 +92,7 @@ HSK 考试与练习目前都只产出当轮结果（报告 / 成绩单），用�
 | 列 | 取值 | 说明 |
 |---|---|---|
 | `level_code` | 与卷的 `level` 原值一致：`1`–`7`（`7` 表示 7-9 级） | HSKK 口语卷直接取 `speaking_exam_paper.level` 原值：HSK2.0 为 `Beginner` / `Intermediate` / `Advanced`，HSK3.0 为 `3`–`6`；不做 `HSK*` / `HSKK *` 拼接或映射 |
-| `section` | 与 `question.section_mapping` 一致：`SEC_LISTEN` / `SEC_READ` / `SEC_WRITE` / `SEC_TRANSLATION` / `SEC_SPEAKING` | 练习 / 考试都取**该题**的 `question.section_mapping`；考试优先取 `exam_answer.section_mapping`，为空再回退题目（一场 HSK 考试跨听力 / 阅读 / 写作，不能取卷级） |
+| `section` | HSK 与 `question.section_mapping` 一致：`SEC_LISTEN` / `SEC_READ` / `SEC_WRITE` / `SEC_TRANSLATION` / `SEC_SPEAKING`；CSCA 行仍存科目码 | 练习 / 考试都取**该题**的 `question.section_mapping`；考试优先取 `exam_answer.section_mapping`，为空再回退题目（一场 HSK 考试跨听力 / 阅读 / 写作，不能取卷级）；CSCA 取 `subject_type_mapping` |
 | `version` | `HSK2.0` / `HSK3.0` | 取 `exam_paper.version`；HSKK 口语卷取 `speaking_exam_paper.version`（`HSK2.0` / `HSK3.0`）。CSCA 行复用该列存语言版本（`chinese` / `english`） |
 | `type` | `HSK` / `HSKK` | HSK2.0 的 `speaking` → `HSKK`；HSK3.0 的 `speaking` 3–6 级 → `HSKK`；其余 → `HSK`。CSCA 行恒 `CSCA` |
 
