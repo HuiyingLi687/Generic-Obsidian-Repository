@@ -227,19 +227,19 @@ ALTER TABLE question_favorite
 
 **入参说明**
 
-| 参数名       | 位置    | 类型      | 必填  | 约束&说明                                                                         |
-| --------- | ----- | ------- | --- | ----------------------------------------------------------------------------- |
+| 参数名       | 位置    | 类型      | 必填  | 约束&说明                                                                                                           |
+| --------- | ----- | ------- | --- | --------------------------------------------------------------------------------------------------------------- |
 | levelCode | query | String  | 否   | 与卷的 `level` 原值一致：`1`–`7`（`7` 表示 7-9 级）；HSKK 用 `Beginner` / `Intermediate` / `Advanced` 或 HSK3.0 的 `3`–`6`；不传为全部 |
-| version   | query | String  | 否   | `HSK2.0` / `HSK3.0`，大小写不敏感；不传为全部                                          |
-| type      | query | String  | 否   | `HSK` / `HSKK`，大小写不敏感；不传为全部                                               |
-| section   | query | String  | 否   | `listening` / `reading` / `writing` / `speaking` / `translation`，大小写不敏感；不传为全部 |
-| source    | query | String  | 否   | `prac` / `exam`；不传为全部                                                         |
-| keyword   | query | String  | 否   | 题干关键词，模糊匹配题面；空串等同不传                                                           |
-| startTime | query | Long    | 否   | 错题时间下界（毫秒，闭区间）                                                                |
-| endTime   | query | Long    | 否   | 错题时间上界（毫秒，闭区间）                                                                |
-| order     | query | String  | 否   | `asc` / `desc`，按错题时间排序，缺省 `desc`                                              |
-| page      | query | Integer | 否   | 页码，缺省 1                                                                       |
-| pageSize  | query | Integer | 否   | 每页条数，缺省 20，最大 100                                                             |
+| version   | query | String  | 否   | `HSK2.0` / `HSK3.0`，大小写不敏感；不传为全部                                                                                |
+| type      | query | String  | 否   | `HSK` / `HSKK`，大小写不敏感；不传为全部                                                                                     |
+| section   | query | String  | 否   | `listening` / `reading` / `writing` / `speaking` / `translation`，大小写不敏感；不传为全部                                   |
+| source    | query | String  | 否   | `prac` / `exam`；不传为全部                                                                                           |
+| keyword   | query | String  | 否   | 题干关键词，模糊匹配题面；空串等同不传                                                                                             |
+| startTime | query | Long    | 否   | 错题时间下界（毫秒，闭区间）                                                                                                  |
+| endTime   | query | Long    | 否   | 错题时间上界（毫秒，闭区间）                                                                                                  |
+| order     | query | String  | 否   | `asc` / `desc`，按错题时间排序，缺省 `desc`                                                                                |
+| page      | query | Integer | 否   | 页码，缺省 1                                                                                                         |
+| pageSize  | query | Integer | 否   | 每页条数，缺省 20，最大 100                                                                                               |
 
 **请求示例**
 
