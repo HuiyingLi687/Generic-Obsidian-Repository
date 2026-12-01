@@ -40,7 +40,7 @@
 
 5. 分页：`page` 默认 1，`pageSize` 默认 20，最大 100，越界返回 `8101`；ID 非数字、批量条数越界同样走 `8101`
 
-6. 路径前缀：`/api/practice` 由网关提供（StripPrefix=2），practice-service 内路径写 `/hsk/...`；exam-service 前缀为 `/api/exam`，内路径写 `/answer/...`。例外：`POST /answer/hsk/favorite` 由 practice-service 实现，网关把该路径转发到 practice-service（前端路径保持不变），其余 `/answer/...` 仍归 exam-service
+6. 路径前缀：`/api/practice` 由网关提供（StripPrefix=2），practice-service 内路径写 `/hsk/...`；exam-service 前缀为 `/api/exam`，内路径写 `/answer/...`
 
 7. 兼容性：新增响应字段允许为 `null`，老版本客户端无需升级；老客户端不传筛选参数时按「全部」处理
 
@@ -204,14 +204,13 @@ ALTER TABLE question_favorite
 | 3   | POST   | `/hsk/wrong-book/batch-remove`                                                                   | 批量移出错题本            | practice-service | 新增   |
 | 4   | POST   | `/hsk/wrong-book/{questionId}/answer`                                                            | 错题复习作答（判分 + 同步错题本） | practice-service | 新增   |
 | 5   | GET    | `/hsk/favorites`                                                                                 | 收藏夹分页列表            | practice-service | 新增   |
-| 6   | PUT    | `/hsk/favorites/{questionId}`                                                                    | 答题中收藏（练习侧）         | practice-service | 新增   |
+| 6   | PUT    | `/hsk/favorites/{questionId}`                                                                    | 答题中收藏（练习 / 考试通用）   | practice-service | 新增   |
 | 7   | DELETE | `/hsk/favorites/{questionId}`                                                                    | 取消收藏（练习侧）          | practice-service | 新增   |
 | 8   | POST   | `/hsk/favorites/batch-cancel`                                                                    | 批量取消收藏             | practice-service | 新增   |
-| 9   | POST   | `/answer/hsk/favorite`                                                                           | 答题中收藏 / 取消（考试复用）   | practice-service | 新增   |
-| 10  | GET    | `/hsk/objective/records/{recordId}/answer-card`、`/hsk/subjective/records/{recordId}/answer-card` | 练习答题卡回收藏态          | practice-service | 改造   |
-| 11  | GET    | `/answer/card/detail/{paperId}`                                                                  | 考试答题卡回收藏态          | exam-service     | 改造   |
+| 9   | GET    | `/hsk/objective/records/{recordId}/answer-card`、`/hsk/subjective/records/{recordId}/answer-card` | 练习答题卡回收藏态          | practice-service | 改造   |
+| 10  | GET    | `/answer/card/detail/{paperId}`                                                                  | 考试答题卡回收藏态          | exam-service     | 改造   |
 
-> 交卷时的写入（错题收录 + 收藏入册）不在本清单内：它是交卷链路的内部步骤，无独立端点，详见 §2.4 与 §5.12。
+> 交卷时的写入（错题收录 + 收藏入册）不在本清单内：它是交卷链路的内部步骤，无独立端点，详见 §2.4 与 §5.11。
 
 ## 5.接口详细定义
 
@@ -601,23 +600,36 @@ X-Client-Type: APP
 
 ### 5.6 PUT `/hsk/favorites/{questionId}`
 
-**用途**：练习答题过程中收藏（暂存，`in_book = 0`）；也用于已交卷报告的「再收藏」
+**用途**：练习 / 考试答题过程中收藏（暂存，`in_book = 0`）、已交卷报告的「再收藏」；`favorite = false` 时取消收藏
 **鉴权**：需要登录
 
 **入参说明**
 
-| 参数名        | 位置   | 类型     | 必填  | 约束&说明                                                                |
-| ---------- | ---- | ------ | --- | -------------------------------------------------------------------- |
-| questionId | path | String | 是   | 题目 ID，非数字 → `8101`                                                   |
-| recordId   | body | String | 是   | 练习记录 ID；用于校验归属与取快照                                                   |
-| module     | body | String | 是   | 模块码 `listening` / `reading` / `writing` / `translation` / `speaking` |
+| 参数名          | 位置   | 类型      | 必填     | 约束&说明                                                                |
+| ------------ | ---- | ------- | ------ | -------------------------------------------------------------------- |
+| questionId   | path | String  | 是      | 题目 ID，非数字 → `8101`                                                   |
+| recordId     | body | String  | 练习必填   | 练习记录 ID；用于校验归属与取快照                                                   |
+| module       | body | String  | 练习必填   | 模块码 `listening` / `reading` / `writing` / `translation` / `speaking` |
+| examRecordId | body | String  | 考试必填   | 考试记录 ID；与 `recordId` 二选一                                             |
+| favorite     | body | Boolean | 否      | 最终态，缺省 `true`；`false` = 取消收藏                                          |
 
-**请求示例**
+> `recordId` 与 `examRecordId` 必须二选一：同时传或都不传 → `8101`。
+
+**请求示例（练习）**
 
 ```json
 {
   "recordId": "1234567890123456790",
   "module": "listening"
+}
+```
+
+**请求示例（考试）**
+
+```json
+{
+  "examRecordId": "1234567890123456800",
+  "favorite": true
 }
 ```
 
@@ -636,28 +648,39 @@ X-Client-Type: APP
 | 字段            | 类型      | 说明                                                |
 | ------------- | ------- | ------------------------------------------------- |
 | questionId    | String  | 题目 ID                                             |
-| favorite      | Boolean | 是否已收藏（`true`）                                     |
+| favorite      | Boolean | 操作后的最终态（`true` 已收藏 / `false` 已取消）                   |
 | inBook        | Boolean | 是否已在收藏夹（答题中恒 `false`；若该题历史已入册则回 `true`）           |
 | favoriteCount | Integer | 该用户已入册收藏总数（`in_book = 1 AND deleted = 0`），供「我的」角标 |
 
 **服务端内部执行顺序（重要，后端&测试阅读）**
 
 1. 取 userId，非 APP → `401`
-2. 解析 `questionId` / `recordId`；`module` 走白名单，非法 → `8133`
-3. 查练习记录（按 module 分表：客观 → `practice_record`，主观 → `practice_subjective_record`），校验 `user_id` 归属、`deleted = 0`；不存在或不属于本人 → `8112`
-4. 校验题目在本轮题集内（`question_ids` 快照，主观题查作答行）→ 否则 `8107`
-5. 拼快照：`level_code` 取记录 `paper_id` 对应卷的等级映射；`section` 取记录 `section_mapping` 反查模块码（`SEC_LISTEN` → `listening`，`SEC_SPEAKING` / 历史别名 `SEC_SPEAK` 都归 `speaking`）；`language_version` 恒 `chinese`
-6. UPSERT：
-   - 记录进行中（`practice_record.status = 1`）→ 新行 `in_book = 0`（暂存）
-   - 记录已提交（`status = 3`，即报告页复用本接口）→ 新行 `in_book = 1`（直接入册）
+2. 解析 `questionId`；按 `recordId` / `examRecordId` 判断场景，两者必须二选一，否则 → `8101`
+3. **练习场景**：
+   - `module` 走白名单，非法 → `8133`
+   - 查练习记录（按 module 分表：客观 → `practice_record`，主观 → `practice_subjective_record`），校验 `user_id` 归属、`deleted = 0`；不存在或不属于本人 → `8112`
+   - 校验题目在本轮题集内（`question_ids` 快照，主观题查作答行）→ 否则 `8107`
+   - 拼快照：`level_code` 取记录 `paper_id` 对应卷的等级映射；`section` 取记录 `section_mapping` 反查模块码（`SEC_LISTEN` → `listening`，`SEC_SPEAKING` / 历史别名 `SEC_SPEAK` 都归 `speaking`）；`language_version` 恒 `chinese`
+4. **考试场景**：
+   - 查 `exam_record`，校验 `user_id` 归属与 `deleted = 0` → 否则 `8112`
+   - 校验题目属于本卷（`question.paper_id = record.paper_id`），且试卷不是 CSCA → 否则 `8107`
+   - 拼快照：`level_code` 取 `exam_paper.level` 映射；`section` 取**该题**在 `exam_answer.section_mapping` 反查模块码（查不到时退 `question.section_mapping`）；`language_version` 恒 `chinese`
+5. `favorite = false` → 软删该题收藏行，直接返回最终态
+6. `favorite = true` → UPSERT：
+   - 练习记录进行中（`practice_record.status = 1`）→ 新行 `in_book = 0`（暂存）
+   - 练习记录已提交（`status = 3`，即报告页复用本接口）→ 新行 `in_book = 1`（直接入册）
+   - 考试进行中（`exam_record.status = 0`）→ 新行 `in_book = 0`
+   - 考试已结束 / 已提交（`status = 1 / 2`）→ 新行 `in_book = 1`
    - 命中唯一键时只更新 `deleted = 0` 与 `updated_time`，**不动 `in_book`**（已入册的保持 1，未入册的保持 0）
 7. 查该行最终 `in_book` 与已入册收藏总数，组装回执
 
 > 约束重点
 >
 > 1. UPSERT 的 `ON DUPLICATE KEY UPDATE` 里**禁止写 `in_book = VALUES(in_book)`**，否则「已入册 → 再收藏」会被打回暂存，收藏夹里凭空消失
-> 2. 归属校验必须做：不校验会出现「收藏别人练习里的题」
+> 2. 归属校验必须做：不校验会出现「收藏别人练习 / 考试里的题」
 > 3. 不校验记录状态：答题中与已交卷都允许收藏，区别只在 `in_book` 初值（0 / 1），报告页因此可以复用本接口
+> 4. 考试场景的 `section` 不能取 `exam_paper.subject_type_mapping`——那是 CSCA 专用列，HSK 全为 `NULL`；一场 HSK 考试跨听力 / 阅读 / 写作，必须按题取板块
+> 5. 与「标记」（`POST /answer/paper/tag`，写 `exam_answer.is_tag`）完全独立，互不影响
 
 **本接口抛出错误码**：401 / 8101 / 8133 / 8112 / 8107
 
@@ -751,68 +774,7 @@ X-Client-Type: APP
 
 **本接口抛出错误码**：401 / 8101
 
-### 5.9 POST `/answer/hsk/favorite`（practice-service）
-
-**用途**：考试答题过程中收藏 / 取消收藏（暂存，交卷后入册），由 practice-service 统一提供，exam-service 不直写 `question_favorite`。与 CSCA 的 `/answer/csca/favorite` 同构
-**鉴权**：需要登录，且 `X-Client-Type` 必须为 `APP`（否则 `401`）
-
-**入参说明**
-
-| 参数名 | 位置 | 类型 | 必填 | 约束&说明 |
-|---|---|---|---|---|
-| questionId | body | String | 是 | 题目 ID（字符串，防精度丢失） |
-| examRecordId | body | String | 是 | 考试记录 ID |
-| favorite | body | Boolean | 是 | `true` 收藏 / `false` 取消 |
-
-**请求示例**
-
-```json
-{
-  "questionId": "1234567890123456789",
-  "examRecordId": "1234567890123456800",
-  "favorite": true
-}
-```
-
-**返回成功示例**
-
-```json
-{
-  "code": 200,
-  "message": "操作成功",
-  "data": { "questionId": "1234567890123456789", "favorite": true, "inBook": false, "favoriteCount": 8 }
-}
-```
-
-**返回字段说明**
-
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| questionId | String | 题目 ID |
-| favorite | Boolean | 操作后是否已收藏 |
-| inBook | Boolean | 是否已入册（考试进行中 `false`；交卷后调用则 `true`） |
-| favoriteCount | Integer | 该用户已入册收藏总数 |
-
-**服务端内部执行顺序（重要，后端&测试阅读）**
-
-1. 校验 `X-Client-Type = APP` 与 userId，任一不满足 → `401`
-2. 解析三个字段，缺任一 → `8005`
-3. 查 `exam_record`，校验 `user_id` 归属与 `deleted = 0` → 否则 `8107`
-4. 校验题目属于本卷（`question.paper_id = record.paper_id`）→ 否则 `8006`
-5. 拼快照：`level_code` 取 `exam_paper.level` 映射；`section` 取**该题**在 `exam_answer.section_mapping` 反查模块码（查不到时退 `question.section_mapping`）；`language_version` 恒 `chinese`
-6. UPSERT：`deleted = favorite ? 0 : 1`；新行 `in_book = 考试进行中 ? 0 : 1`（交卷后在诊断报告里收藏直接入册）；命中已有行时不动 `in_book`
-7. 返回终态与已入册总数
-
-> 约束重点
->
-> 1. 不校验 `exam_record.status`：交卷后在诊断报告里也要能收藏，已交卷时 `in_book` 直接置 1
-> 2. `section` 不能取 `exam_paper.subject_type_mapping`——那是 CSCA 专用列，HSK 全为 `NULL`；一场 HSK 考试跨听力 / 阅读 / 写作，必须按题取板块
-> 3. 与「标记」（`POST /answer/paper/tag`，写 `exam_answer.is_tag`）完全独立，互不影响
-> 4. 接口归属 practice-service：`question_favorite` 的写入统一收口在练习服务的收藏模块；exam-service 只负责答题流程，不再直写该表
-
-**本接口抛出错误码**：400 / 401 / 8005 / 8006 / 8107（沿用 exam 侧业务码，语义不变）
-
-### 5.10 练习答题卡：回收藏态（改造）
+### 5.9 练习答题卡：回收藏态（改造）
 
 **用途**：答题卡上显示每题是否已收藏（当前 `AnswerCardResponse` 只回答没答）
 **鉴权**：需要登录
@@ -847,7 +809,7 @@ X-Client-Type: APP
 
 **本接口抛出错误码**：401 / 8133（沿用现有）
 
-### 5.11 考试答题卡：回收藏态（改造）
+### 5.10 考试答题卡：回收藏态（改造）
 
 **用途**：考试答题卡显示每题是否已收藏
 **鉴权**：需要登录
@@ -884,7 +846,7 @@ X-Client-Type: APP
 
 **本接口抛出错误码**：401（沿用现有）
 
-### 5.12 交卷内部写入（无独立端点）
+### 5.11 交卷内部写入（无独立端点）
 
 **触发点**
 
@@ -937,7 +899,7 @@ X-Client-Type: APP
 | 8112 | practice-service | 练习记录不存在 |
 | 8133 | practice-service | `module` 不在五模块白名单 |
 
-> 本期不新增错误码，全部复用现有 `HskPracticeErrorCode` / exam 侧业务码；`8101` 作为参数类兜底，调用处传 detail 区分具体原因。`POST /answer/hsk/favorite` 迁到 practice-service 实现后，仍沿用 `400 / 8005 / 8006 / 8107`，返回语义不变。
+> 本期不新增错误码，全部复用现有 `HskPracticeErrorCode`；`8101` 作为参数类兜底，调用处传 detail 区分具体原因。§5.6 统一承载练习与考试收藏，不再单独提供考试收藏端点。
 
 ## 7.边界特殊场景说明
 
@@ -971,7 +933,7 @@ X-Client-Type: APP
 | 13 | 用他人 recordId 调收藏 | `8112`（记录不存在或不属于当前用户） |
 | 14 | 收藏不属于本轮题集的题 | `8107`（题目不存在或不属于本次练习） |
 | 15 | 未登录调任一读接口 | `401` |
-| 16 | 考试未交卷时调 `/answer/hsk/favorite` | 收藏写入成功，`inBook = false`；交卷后入册 |
+| 16 | 考试未交卷时调 `PUT /hsk/favorites/{questionId}`（传 `examRecordId`） | 收藏写入成功，`inBook = false`；交卷后入册 |
 | 17 | 练习答题卡 | 每题带 `favorite`，与收藏表一致 |
 | 18 | 考试答题卡 | 每题带 `favorite`，与 `isTag` 互不影响 |
 | 19 | 按 `levelCode=HSK7-9` 筛选 | 只回 7 级条目（`exam_paper.level = '7'` 写入时映射为 `HSK7-9`） |
@@ -1009,7 +971,7 @@ ALTER TABLE question_favorite
    - 实体 / Mapper：`QuestionFavorite` 加 `inBook` 字段；新增 HSK 侧的错题 / 收藏 Mapper（批量 UPSERT、分页查询、软删、批量软删）
    - 写入器：练习客观两个 Finalizer、练习主观 `SubjectiveAsyncGradingServiceImpl`（AI 判分后 <60%）、考试 `ExamRecordServiceImpl` / `AsyncGradingServiceImpl`（客观错题 + 主观 <60%）各接一次，写入器独立成 Bean
    - DTO：`AnswerCardQuestion`、`AnswerCardDetailDTO.QuestionStatus` 各加 `favorite`
-   - 控制器：practice-service 新增 `/hsk/wrong-book`（含 `POST /hsk/wrong-book/{questionId}/answer` 复习作答）、`/hsk/favorites`、`/answer/hsk/favorite`（考试答题页收藏，统一写 `question_favorite`）等端点；exam-service 不再新增收藏写入接口
+   - 控制器：practice-service 新增 `/hsk/wrong-book`（含 `POST /hsk/wrong-book/{questionId}/answer` 复习作答）、`/hsk/favorites`（练习 / 考试收藏统一入口，统一写 `question_favorite`）等端点；exam-service 不再新增收藏写入接口
    - 判分：复习作答复用客观题判分逻辑（实时 `question.answer`），只同步 `question_wrong`，不写作答表
    - 主观题错题：`has_standard_answer = 0`，AI 评分成功后按 `points < max_score × 0.6` 收录；`≥ 60%` / 未作答 / 评分失败不收；练习与考试同口径
    - CSCA 现有接口不改（同表共用，新增列有默认值）
