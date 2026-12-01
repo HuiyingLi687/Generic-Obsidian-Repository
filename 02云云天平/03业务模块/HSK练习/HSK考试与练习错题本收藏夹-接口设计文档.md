@@ -606,11 +606,11 @@ X-Client-Type: APP
 
 **入参说明**
 
-| 参数名 | 位置 | 类型 | 必填 | 约束&说明 |
-|---|---|---|---|---|
-| questionId | path | String | 是 | 题目 ID，非数字 → `8101` |
-| recordId | body | String | 是 | 练习记录 ID；用于校验归属与取快照 |
-| module | body | String | 是 | 模块码 `listening` / `reading` / `writing` / `translation` / `speaking` |
+| 参数名        | 位置   | 类型     | 必填  | 约束&说明                                                                |
+| ---------- | ---- | ------ | --- | -------------------------------------------------------------------- |
+| questionId | path | String | 是   | 题目 ID，非数字 → `8101`                                                   |
+| recordId   | body | String | 是   | 练习记录 ID；用于校验归属与取快照                                                   |
+| module     | body | String | 是   | 模块码 `listening` / `reading` / `writing` / `translation` / `speaking` |
 
 **请求示例**
 
