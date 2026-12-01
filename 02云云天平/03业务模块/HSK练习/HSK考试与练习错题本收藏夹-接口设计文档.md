@@ -91,10 +91,10 @@ HSK 考试与练习目前都只产出当轮结果（报告 / 成绩单），用�
 
 | 列 | 取值 | 说明 |
 |---|---|---|
-| `level_code` | `HSK1`–`HSK6`、`HSK7-9`（`exam_paper.level` 为 `'1'`–`'7'`，`'7'` 映射 `HSK7-9`） | HSKK 口语卷取 `speaking_exam_paper.level`，映射 `HSKK PRIMARY` / `HSKK INTERMEDIATE` / `HSKK ADVANCED` |
+| `level_code` | `HSK1`–`HSK6`、`HSK7-9`（`exam_paper.level` 为 `'1'`–`'7'`，`'7'` 映射 `HSK7-9`） | HSK2.0 的 HSKK 口语卷取 `speaking_exam_paper.level`，映射 `HSKK PRIMARY` / `HSKK INTERMEDIATE` / `HSKK ADVANCED`；HSK3.0 的 HSKK 口语 3–6 级映射 `HSK3`–`HSK6` |
 | `section` | `listening` / `reading` / `writing` / `speaking` / `translation` | 练习取 `practice_record.section_mapping`；考试取**该题**在 `exam_answer.section_mapping`（一场 HSK 考试跨听力 / 阅读 / 写作，不能取卷级） |
-| `version` | `HSK2.0` / `HSK3.0` | 取 `exam_paper.version`；HSKK 口语卷按 `HSK2.0`。CSCA 行复用该列存语言版本（`chinese` / `english`） |
-| `type` | `HSK` / `HSKK` | HSK2.0 的 `speaking` → `HSKK`；其余（含 HSK3.0 口语）→ `HSK`。CSCA 行恒 `CSCA` |
+| `version` | `HSK2.0` / `HSK3.0` | 取 `exam_paper.version`；HSKK 口语卷取 `speaking_exam_paper.version`（`HSK2.0` / `HSK3.0`）。CSCA 行复用该列存语言版本（`chinese` / `english`） |
+| `type` | `HSK` / `HSKK` | HSK2.0 的 `speaking` → `HSKK`；HSK3.0 的 `speaking` 3–6 级 → `HSKK`；其余 → `HSK`。CSCA 行恒 `CSCA` |
 
 ### 2.4 写入口径（时机 / 事务 / 失败策略）
 
@@ -127,7 +127,7 @@ HSK 考试与练习目前都只产出当轮结果（报告 / 成绩单），用�
 | `exam_record` | 只读：取 `paper_id`，用于拼快照 |
 | `exam_answer` | 只读：取 `is_correct = 2` 的题、`answer`、`section_mapping`（每题板块） |
 | `exam_paper` | 只读：取 `level` / `version`；`language_version` 对 HSK 为 `NULL`，不用于写入 |
-| `speaking_exam_paper` | 只读：HSKK 口语卷取 `level`（`Beginner` / `Intermediate` / `Advanced`） |
+| `speaking_exam_paper` | 只读：HSKK 口语卷取 `level` / `version`（HSK2.0 的 `Beginner` / `Intermediate` / `Advanced`；HSK3.0 的 `3`–`6`） |
 
 唯一键与索引：
 
@@ -169,9 +169,17 @@ ALTER TABLE question_favorite
 |---|---|
 | `exam_paper.level = '1'`–`'6'` | `HSK1`–`HSK6` |
 | `exam_paper.level = '7'` | `HSK7-9` |
-| `speaking_exam_paper.level = Beginner` | `HSKK PRIMARY` |
-| `speaking_exam_paper.level = Intermediate` | `HSKK INTERMEDIATE` |
-| `speaking_exam_paper.level = Advanced` | `HSKK ADVANCED` |
+| `speaking_exam_paper.level = Beginner`（HSK2.0） | `HSKK PRIMARY` |
+| `speaking_exam_paper.level = Intermediate`（HSK2.0） | `HSKK INTERMEDIATE` |
+| `speaking_exam_paper.level = Advanced`（HSK2.0） | `HSKK ADVANCED` |
+| `speaking_exam_paper.level = 3`–`6`（HSK3.0） | `HSK3`–`HSK6` |
+
+`type`（业务类型快照）：
+
+| 枚举值 | 写入条件 |
+|---|---|
+| `HSK` | 除 HSKK 之外的 HSK 条目 |
+| `HSKK` | HSK2.0 的 `speaking`；HSK3.0 的 `speaking` 3–6 级 |
 
 ### 3.3 状态流转
 
@@ -224,7 +232,7 @@ ALTER TABLE question_favorite
 
 | 参数名       | 位置    | 类型      | 必填  | 约束&说明                                                                         |
 | --------- | ----- | ------- | --- | ----------------------------------------------------------------------------- |
-| levelCode | query | String  | 否   | `HSK1`–`HSK6` / `HSK7-9` / `HSKK PRIMARY` 等；不传为全部                             |
+| levelCode | query | String  | 否   | `HSK1`–`HSK6` / `HSK7-9` / `HSKK PRIMARY` 等；HSK3.0 的 HSKK 口语 3–6 级用 `HSK3`–`HSK6`；不传为全部 |
 | version   | query | String  | 否   | `HSK2.0` / `HSK3.0`，大小写不敏感；不传为全部                                          |
 | type      | query | String  | 否   | `HSK` / `HSKK`，大小写不敏感；不传为全部                                               |
 | section   | query | String  | 否   | `listening` / `reading` / `writing` / `speaking` / `translation`，大小写不敏感；不传为全部 |
@@ -293,7 +301,7 @@ X-Client-Type: APP
 | wrongQuestions[].questionId | String | 题目 ID |
 | wrongQuestions[].levelCode | String | 等级快照，取收录时的等级（不是题目现在的等级） |
 | wrongQuestions[].version | String | 大纲版本快照（`HSK2.0` / `HSK3.0`） |
-| wrongQuestions[].type | String | 业务类型快照（`HSK` / `HSKK`）；HSK2.0 口语为 `HSKK` |
+| wrongQuestions[].type | String | 业务类型快照（`HSK` / `HSKK`）；HSK2.0 口语、HSK3.0 口语 3–6 级为 `HSKK` |
 | wrongQuestions[].section | String | 模块码快照（`listening` 等） |
 | wrongQuestions[].layout | String | 题面布局，取 `question.layout`，前端按它选渲染形态 |
 | wrongQuestions[].typeId / typeIdMapping | String | 题型原始码 / 对外映射码（`SINGLE` / `MULTI` 等） |
@@ -516,17 +524,17 @@ Content-Type: application/json
 
 **入参说明**
 
-| 参数名                 | 位置    | 类型      | 必填  | 约束&说明                           |
-| ------------------- | ----- | ------- | --- | ------------------------------- |
-| levelCode           | query | String  | 否   | 同错题本                            |
+| 参数名                 | 位置    | 类型      | 必填  | 约束&说明                            |
+| ------------------- | ----- | ------- | --- | -------------------------------- |
+| levelCode           | query | String  | 否   | 同错题本                             |
 | version             | query | String  | 否   | `HSK2.0` / `HSK3.0`，大小写不敏感；不传为全部 |
 | type                | query | String  | 否   | `HSK` / `HSKK`，大小写不敏感；不传为全部      |
-| section             | query | String  | 否   | 同错题本                            |
-| source              | query | String  | 否   | `prac` / `exam`                 |
-| keyword             | query | String  | 否   | 题干关键词                           |
-| startTime / endTime | query | Long    | 否   | 收藏时间区间（毫秒，闭区间，按 `updated_time`） |
-| order               | query | String  | 否   | `asc` / `desc`，缺省 `desc`        |
-| page / pageSize     | query | Integer | 否   | 缺省 1 / 20，最大 100                |
+| section             | query | String  | 否   | 同错题本                             |
+| source              | query | String  | 否   | `prac` / `exam`                  |
+| keyword             | query | String  | 否   | 题干关键词                            |
+| startTime / endTime | query | Long    | 否   | 收藏时间区间（毫秒，闭区间，按 `updated_time`）  |
+| order               | query | String  | 否   | `asc` / `desc`，缺省 `desc`         |
+| page / pageSize     | query | Integer | 否   | 缺省 1 / 20，最大 100                 |
 
 **请求示例**
 
@@ -587,7 +595,7 @@ X-Client-Type: APP
 | questions[].questionId | String | 题目 ID |
 | questions[].levelCode / section | String | 等级 / 模块快照（收录时值） |
 | questions[].version | String | 大纲版本快照（`HSK2.0` / `HSK3.0`） |
-| questions[].type | String | 业务类型快照（`HSK` / `HSKK`）；HSK2.0 口语为 `HSKK` |
+| questions[].type | String | 业务类型快照（`HSK` / `HSKK`）；HSK2.0 口语、HSK3.0 口语 3–6 级为 `HSKK` |
 | questions[].layout 及题面字段 | — | 与作答接口同构：`layout` 决定取 `content` / `passage` / `optionContent` / `group`；主观题多 `sectionTitle` / `picUrl` / `groupContent` 等字段 |
 | questions[].standardAnswer | String | 标准答案原文；主观题无标准答案时为 `null` |
 | questions[].standardAnswerLabels | Array | 客观题答案标签数组；主观题为空数组 |
@@ -675,11 +683,11 @@ X-Client-Type: APP
    - `module` 走白名单，非法 → `8133`
    - 查练习记录（按 module 分表：客观 → `practice_record`，主观 → `practice_subjective_record`），校验 `user_id` 归属、`deleted = 0`；不存在或不属于本人 → `8112`
    - 校验题目在本轮题集内（`question_ids` 快照，主观题查作答行）→ 否则 `8107`
-   - 拼快照：`level_code` 取记录 `paper_id` 对应卷的等级映射；`section` 取记录 `section_mapping` 反查模块码（`SEC_LISTEN` → `listening`，`SEC_SPEAKING` / 历史别名 `SEC_SPEAK` 都归 `speaking`）；`version` 取卷的 `exam_paper.version`；`type` 按 `section` + `version` 推导（`HSK2.0` 的 `speaking` → `HSKK`，其余 → `HSK`）
+   - 拼快照：`level_code` 取记录 `paper_id` 对应卷的等级映射；`section` 取记录 `section_mapping` 反查模块码（`SEC_LISTEN` → `listening`，`SEC_SPEAKING` / 历史别名 `SEC_SPEAK` 都归 `speaking`）；`version` 取卷的 `exam_paper.version`；`type` 按 `section` + `version` + `level_code` 推导（`HSK2.0` 的 `speaking`、`HSK3.0` 的 `speaking` 3–6 级 → `HSKK`，其余 → `HSK`）
 4. **考试场景**：
    - 查 `exam_record`，校验 `user_id` 归属与 `deleted = 0` → 否则 `8112`
    - 校验题目属于本卷（`question.paper_id = record.paper_id`），且试卷不是 CSCA → 否则 `8107`
-   - 拼快照：`level_code` 取 `exam_paper.level` 映射；`section` 取**该题**在 `exam_answer.section_mapping` 反查模块码（查不到时退 `question.section_mapping`）；`version` 取 `exam_paper.version`；`type` 按该题 `section` + `version` 推导（`HSK2.0` 的 `speaking` → `HSKK`，其余 → `HSK`）
+   - 拼快照：`level_code` 取 `exam_paper.level` 映射；`section` 取**该题**在 `exam_answer.section_mapping` 反查模块码（查不到时退 `question.section_mapping`）；`version` 取 `exam_paper.version`；`type` 按该题 `section` + `version` + `level_code` 推导（`HSK2.0` 的 `speaking`、`HSK3.0` 的 `speaking` 3–6 级 → `HSKK`，其余 → `HSK`）
 5. `favorite = false` → 软删该题收藏行，直接返回最终态
 6. `favorite = true` → UPSERT：
    - 练习记录进行中（`practice_record.status = 1`）→ 新行 `in_book = 0`（暂存）
@@ -961,8 +969,9 @@ X-Client-Type: APP
 | 26 | 练习主观题（写作）AI 得分 ≥ 60% | 错题本无新增；收藏正常入册 |
 | 27 | 考试主观题（写作 / 翻译 / 口语）AI 得分 < 60% | 错题本新增该题，`source='exam'`，`section` 为题目所属 `SEC_*` |
 | 28 | 考试主观题 AI 得分 ≥ 60% / 评分失败 / 未作答 | 错题本无新增 |
-| 29 | 按 `type=HSKK` 筛选收藏夹 | 只回 HSK2.0 口语收藏，条目 `type='HSKK'`、`version='HSK2.0'` |
-| 30 | 按 `version=HSK3.0&type=HSK` 筛选错题本 | 只回 HSK3.0 的 HSK 条目，HSK2.0 口语（HSKK）不出现 |
+| 29 | 按 `type=HSKK` 筛选收藏夹 | 只回 HSK2.0 口语（`HSKK PRIMARY` / `INTERMEDIATE` / `ADVANCED`）与 HSK3.0 口语 3–6 级；`version` 分别为 `HSK2.0` / `HSK3.0` |
+| 30 | 按 `version=HSK3.0&type=HSKK&levelCode=HSK4` 筛选错题本 | 只回 HSK3.0、HSK4 的 HSKK 口语条目 |
+| 31 | 按 `version=HSK3.0&type=HSK` 筛选错题本 | 排除 HSK3.0 的 HSKK 口语 3–6 级 |
 
 ## 9.上线注意事项
 
@@ -998,9 +1007,9 @@ ALTER TABLE question_favorite
 | # | 事项 | 暂定方案 | 需要确认人 |
 |---|---|---|---|
 | 1 | 主观题（写作 / 翻译 / 口语）是否也进错题本 | 本期做：`has_standard_answer = 0` 且 AI 判分后得分 < 满分 60% 才收录；`≥ 60%` / 未作答 / 评分失败不收 | 产品 |
-| 2 | HSKK 口语的 `level_code` 具体写法 | 暂按表注释 `HSKK PRIMARY` / `HSKK INTERMEDIATE` / `HSKK ADVANCED` | 产品 / 前端 |
+| 2 | HSKK 口语的 `level_code` 具体写法 | HSK2.0 暂按 `HSKK PRIMARY` / `HSKK INTERMEDIATE` / `HSKK ADVANCED`；HSK3.0 的 HSKK 口语 3–6 级写 `HSK3`–`HSK6` | 产品 / 前端 |
 | 3 | 中途退出未交卷的暂存收藏，是否在「放弃练习」时也转正 | 暂不转正（只认交卷） | 产品 |
 | 4 | 收藏数量上限 | 暂定 2000 条，超出暂用 `8101` 带 detail 提示 | 产品 |
 | 5 | 是否需要「错题重做」接口（CSCA 有 `POST /csca/wrong-book/{questionId}/answer`） | 本期做，镜像为 `POST /hsk/wrong-book/{questionId}/answer`（详见 §5.4），仅客观题、只判分与同步错题本 | 产品 |
-| 6 | 错题本 / 收藏夹是否需要跨版本（HSK2.0 / HSK3.0）分开筛选 | 暂不区分，`level_code` 已能区分等级；版本不落库 | 产品 |
+| 6 | 错题本 / 收藏夹是否需要跨版本（HSK2.0 / HSK3.0）分开筛选 | 已确认需要：`version` / `type` 作为快照列落库，列表支持按版本、业务类型（HSK / HSKK）筛选 | 产品 |
 | 7 | 考试侧错题收录是否包含「考试中未作答」 | 与练习一致：不计入 | 产品 |
