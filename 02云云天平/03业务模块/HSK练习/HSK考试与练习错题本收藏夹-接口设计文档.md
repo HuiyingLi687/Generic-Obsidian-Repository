@@ -381,9 +381,9 @@ X-Client-Type: APP
 
 **入参说明**
 
-| 参数名 | 位置 | 类型 | 必填 | 约束&说明 |
-|---|---|---|---|---|
-| questionIds | body | String[] | 是 | 题目 ID 数组，1–100 条；空数组或超 100 条 → `8101` |
+| 参数名         | 位置   | 类型       | 必填  | 约束&说明                                 |
+| ----------- | ---- | -------- | --- | ------------------------------------- |
+| questionIds | body | String[] | 是   | 题目 ID 数组，1–100 条；空数组或超 100 条 → `8101` |
 
 **请求示例**
 
@@ -428,10 +428,10 @@ X-Client-Type: APP
 
 **入参说明**
 
-| 参数名 | 位置 | 类型 | 必填 | 约束&说明 |
-|---|---|---|---|---|
-| questionId | path | String | 是 | 题目 ID（19 位字符串），非数字 → `8101` |
-| answer | body | String | 是 | 用户答案原文；与题库同格式，多选逗号分隔且升序（如 `"A,D"`）；缺失 / 空白 → `8101` |
+| 参数名        | 位置   | 类型     | 必填  | 约束&说明                                               |
+| ---------- | ---- | ------ | --- | --------------------------------------------------- |
+| questionId | path | String | 是   | 题目 ID（19 位字符串），非数字 → `8101`                         |
+| answer     | body | String | 是   | 用户答案原文；与题库同格式，多选逗号分隔且升序（如 `"A,D"`）；缺失 / 空白 → `8101` |
 
 **请求示例**
 
@@ -509,15 +509,15 @@ Content-Type: application/json
 
 **入参说明**
 
-| 参数名 | 位置 | 类型 | 必填 | 约束&说明 |
-|---|---|---|---|---|
-| levelCode | query | String | 否 | 同错题本 |
-| section | query | String | 否 | 同错题本 |
-| source | query | String | 否 | `prac` / `exam` |
-| keyword | query | String | 否 | 题干关键词 |
-| startTime / endTime | query | Long | 否 | 收藏时间区间（毫秒，闭区间，按 `updated_time`） |
-| order | query | String | 否 | `asc` / `desc`，缺省 `desc` |
-| page / pageSize | query | Integer | 否 | 缺省 1 / 20，最大 100 |
+| 参数名                 | 位置    | 类型      | 必填  | 约束&说明                           |
+| ------------------- | ----- | ------- | --- | ------------------------------- |
+| levelCode           | query | String  | 否   | 同错题本                            |
+| section             | query | String  | 否   | 同错题本                            |
+| source              | query | String  | 否   | `prac` / `exam`                 |
+| keyword             | query | String  | 否   | 题干关键词                           |
+| startTime / endTime | query | Long    | 否   | 收藏时间区间（毫秒，闭区间，按 `updated_time`） |
+| order               | query | String  | 否   | `asc` / `desc`，缺省 `desc`        |
+| page / pageSize     | query | Integer | 否   | 缺省 1 / 20，最大 100                |
 
 **请求示例**
 
