@@ -197,19 +197,19 @@ ALTER TABLE question_favorite
 
 接口类型说明：新增 / 改造 / 复用不改代码
 
-| #   | Method | Path                                                                                             | 用途              | 服务               | 接口类型 |
-| --- | ------ | ------------------------------------------------------------------------------------------------ | --------------- | ---------------- | ---- |
-| 1   | GET    | `/hsk/wrong-book`                                                                                | 错题本分页列表         | practice-service | 新增   |
-| 2   | DELETE | `/hsk/wrong-book/{questionId}`                                                                   | 单题移出错题本         | practice-service | 新增   |
-| 3   | POST   | `/hsk/wrong-book/batch-remove`                                                                   | 批量移出错题本         | practice-service | 新增   |
+| #   | Method | Path                                                                                             | 用途                 | 服务               | 接口类型 |
+| --- | ------ | ------------------------------------------------------------------------------------------------ | ------------------ | ---------------- | ---- |
+| 1   | GET    | `/hsk/wrong-book`                                                                                | 错题本分页列表            | practice-service | 新增   |
+| 2   | DELETE | `/hsk/wrong-book/{questionId}`                                                                   | 单题移出错题本            | practice-service | 新增   |
+| 3   | POST   | `/hsk/wrong-book/batch-remove`                                                                   | 批量移出错题本            | practice-service | 新增   |
 | 4   | POST   | `/hsk/wrong-book/{questionId}/answer`                                                            | 错题复习作答（判分 + 同步错题本） | practice-service | 新增   |
-| 5   | GET    | `/hsk/favorites`                                                                                 | 收藏夹分页列表         | practice-service | 新增   |
-| 6   | PUT    | `/hsk/favorites/{questionId}`                                                                    | 答题中收藏（练习侧）      | practice-service | 新增   |
-| 7   | DELETE | `/hsk/favorites/{questionId}`                                                                    | 取消收藏（练习侧）       | practice-service | 新增   |
-| 8   | POST   | `/hsk/favorites/batch-cancel`                                                                    | 批量取消收藏          | practice-service | 新增   |
-| 9   | POST   | `/answer/hsk/favorite`                                                                           | 答题中收藏 / 取消（考试复用） | practice-service | 新增   |
-| 10  | GET    | `/hsk/objective/records/{recordId}/answer-card`、`/hsk/subjective/records/{recordId}/answer-card` | 练习答题卡回收藏态       | practice-service | 改造   |
-| 11  | GET    | `/answer/card/detail/{paperId}`                                                                  | 考试答题卡回收藏态       | exam-service     | 改造   |
+| 5   | GET    | `/hsk/favorites`                                                                                 | 收藏夹分页列表            | practice-service | 新增   |
+| 6   | PUT    | `/hsk/favorites/{questionId}`                                                                    | 答题中收藏（练习侧）         | practice-service | 新增   |
+| 7   | DELETE | `/hsk/favorites/{questionId}`                                                                    | 取消收藏（练习侧）          | practice-service | 新增   |
+| 8   | POST   | `/hsk/favorites/batch-cancel`                                                                    | 批量取消收藏             | practice-service | 新增   |
+| 9   | POST   | `/answer/hsk/favorite`                                                                           | 答题中收藏 / 取消（考试复用）   | practice-service | 新增   |
+| 10  | GET    | `/hsk/objective/records/{recordId}/answer-card`、`/hsk/subjective/records/{recordId}/answer-card` | 练习答题卡回收藏态          | practice-service | 改造   |
+| 11  | GET    | `/answer/card/detail/{paperId}`                                                                  | 考试答题卡回收藏态          | exam-service     | 改造   |
 
 > 交卷时的写入（错题收录 + 收藏入册）不在本清单内：它是交卷链路的内部步骤，无独立端点，详见 §2.4 与 §5.12。
 
@@ -222,17 +222,17 @@ ALTER TABLE question_favorite
 
 **入参说明**
 
-| 参数名 | 位置 | 类型 | 必填 | 约束&说明 |
-|---|---|---|---|---|
-| levelCode | query | String | 否 | `HSK1`–`HSK6` / `HSK7-9` / `HSKK PRIMARY` 等；不传为全部 |
-| section | query | String | 否 | `listening` / `reading` / `writing` / `speaking` / `translation`，大小写不敏感；不传为全部 |
-| source | query | String | 否 | `prac` / `exam`；不传为全部 |
-| keyword | query | String | 否 | 题干关键词，模糊匹配题面；空串等同不传 |
-| startTime | query | Long | 否 | 错题时间下界（毫秒，闭区间） |
-| endTime | query | Long | 否 | 错题时间上界（毫秒，闭区间） |
-| order | query | String | 否 | `asc` / `desc`，按错题时间排序，缺省 `desc` |
-| page | query | Integer | 否 | 页码，缺省 1 |
-| pageSize | query | Integer | 否 | 每页条数，缺省 20，最大 100 |
+| 参数名       | 位置    | 类型      | 必填  | 约束&说明                                                                         |
+| --------- | ----- | ------- | --- | ----------------------------------------------------------------------------- |
+| levelCode | query | String  | 否   | `HSK1`–`HSK6` / `HSK7-9` / `HSKK PRIMARY` 等；不传为全部                             |
+| section   | query | String  | 否   | `listening` / `reading` / `writing` / `speaking` / `translation`，大小写不敏感；不传为全部 |
+| source    | query | String  | 否   | `prac` / `exam`；不传为全部                                                         |
+| keyword   | query | String  | 否   | 题干关键词，模糊匹配题面；空串等同不传                                                           |
+| startTime | query | Long    | 否   | 错题时间下界（毫秒，闭区间）                                                                |
+| endTime   | query | Long    | 否   | 错题时间上界（毫秒，闭区间）                                                                |
+| order     | query | String  | 否   | `asc` / `desc`，按错题时间排序，缺省 `desc`                                              |
+| page      | query | Integer | 否   | 页码，缺省 1                                                                       |
+| pageSize  | query | Integer | 否   | 每页条数，缺省 20，最大 100                                                             |
 
 **请求示例**
 
