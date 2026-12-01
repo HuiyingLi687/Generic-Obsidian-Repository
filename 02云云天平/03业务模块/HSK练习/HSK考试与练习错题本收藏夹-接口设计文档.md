@@ -117,17 +117,17 @@ HSK 考试与练习目前都只产出当轮结果（报告 / 成绩单），用�
 
 ### 3.1 涉及数据表
 
-| 表名 | 改动说明 |
-|---|---|
-| `question_favorite` | **新增列** `in_book`（是否已进收藏夹：0 答题中暂存 / 1 交卷后入册），`tinyint NOT NULL DEFAULT 1`。存量行默认 1（CSCA 现网数据本来就在收藏夹里）。列表查询必须带 `in_book = 1`；`version` / `type` 快照列已存在，本次不改结构 |
-| `question_wrong` | **结构不动**。已有 `level_code` / `section` / `version` / `type` / `user_answer` / `source` / `record_id` / `deleted` 全部够用 |
-| `practice_record` | 只读：取 `paper_id` / `section_mapping`，用于拼快照 |
-| `practice_answer` | 只读：取 `is_correct = 2` 的题与 `answer`（写 `user_answer`） |
-| `practice_subjective_record` / `practice_subjective_answer` | 只读：判断「本轮是主观模块」时跳过错题写入；收藏按题取板块 |
-| `exam_record` | 只读：取 `paper_id`，用于拼快照 |
-| `exam_answer` | 只读：取 `is_correct = 2` 的题、`answer`、`section_mapping`（每题板块） |
-| `exam_paper` | 只读：取 `level` / `version`；`language_version` 对 HSK 为 `NULL`，不用于写入 |
-| `speaking_exam_paper` | 只读：HSKK 口语卷取 `level` / `version`（HSK2.0 的 `Beginner` / `Intermediate` / `Advanced`；HSK3.0 的 `3`–`6`） |
+| 表名                                                          | 改动说明                                                                                                                                                        |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `question_favorite`                                         | **新增列** `in_book`（是否已进收藏夹：0 答题中暂存 / 1 交卷后入册），`tinyint NOT NULL DEFAULT 1`。存量行默认 1（CSCA 现网数据本来就在收藏夹里）。列表查询必须带 `in_book = 1`；`version` / `type` 快照列已存在，本次不改结构 |
+| `question_wrong`                                            | **结构不动**。已有 `level_code` / `section` / `version` / `type` / `user_answer` / `source` / `record_id` / `deleted` 全部够用                                         |
+| `practice_record`                                           | 只读：取 `paper_id` / `section_mapping`，用于拼快照                                                                                                                   |
+| `practice_answer`                                           | 只读：取 `is_correct = 2` 的题与 `answer`（写 `user_answer`）                                                                                                         |
+| `practice_subjective_record` / `practice_subjective_answer` | 只读：判断「本轮是主观模块」时跳过错题写入；收藏按题取板块                                                                                                                               |
+| `exam_record`                                               | 只读：取 `paper_id`，用于拼快照                                                                                                                                       |
+| `exam_answer`                                               | 只读：取 `is_correct = 2` 的题、`answer`、`section_mapping`（每题板块）                                                                                                   |
+| `exam_paper`                                                | 只读：取 `level` / `version`；`language_version` 对 HSK 为 `NULL`，不用于写入                                                                                            |
+| `speaking_exam_paper`                                       | 只读：HSKK 口语卷取 `level` / `version`（HSK2.0 的 `Beginner` / `Intermediate` / `Advanced`；HSK3.0 的 `3`–`6`）                                                        |
 
 唯一键与索引：
 
